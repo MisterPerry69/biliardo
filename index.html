@@ -10,17 +10,15 @@
        RESET & BASE
        ============================================ */
 
-/* Blocca TUTTI i comportamenti nativi long-press di Chrome/iOS */
-img,
-.player-avatar,
-.player-counter-avatar,
-.player-card,
-.team-player,
-.bench-player,
-.leaderboard-item {
+/* Blocca TUTTI i comportamenti nativi long-press di Chrome/iOS: niente selezione testo nell'app */
+body {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
+}
+input, textarea {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 img {
@@ -1284,21 +1282,47 @@ body, html {
 .ruota-result-retry { background: rgba(255,255,255,0.07); border: 1.5px solid rgba(255,255,255,0.15); border-radius: 12px; color: rgba(255,255,255,0.7); font-size: 22px; padding: 10px 14px; cursor: pointer; }
 .ruota-result-retry:disabled { opacity: 0.3; cursor: default; }
 
-.zoom-img {
-  width: min(92vw, 80vh); height: auto; border-radius: 16px;
+/* Figurina: colori dalla palette del tema (--felt-*, --accent*) */
+.figurina {
+  width: min(92vw, 420px); align-self: flex-start; margin-top: calc(env(safe-area-inset-top) + 72px); /* sotto la X */
+  border-radius: 20px; overflow: hidden;
+  border: 3px solid var(--accent); background: var(--felt-dark);
   box-shadow: 0 30px 80px rgba(0,0,0,0.6);
-  transform-origin: center; transition: transform 0.2s ease; will-change: transform;
-  animation: cardIn 0.3s cubic-bezier(0.34,1.56,0.64,1);
+  animation: cardIn 0.35s cubic-bezier(0.34,1.56,0.64,1);
+  font-family: var(--font-display);
 }
-.zoom-img.trascina { transition: none; }
+.figurina-foto { aspect-ratio: 1; overflow: hidden; background: var(--felt-green); }
+.figurina-foto img {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+  transform-origin: center; transition: transform 0.2s ease; will-change: transform;
+}
+.figurina-foto img.trascina { transition: none; }
+.figurina-placeholder {
+  width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+  font-size: 100px; font-weight: 700; color: rgba(255,255,255,0.2);
+}
+.figurina-banner {
+  background: linear-gradient(90deg, var(--felt-dark), var(--felt-green), var(--felt-dark));
+  border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent);
+  padding: 10px 16px; text-align: center;
+}
+.figurina-nome { font-size: 22px; font-weight: 800; color: #fff; letter-spacing: 1px; text-shadow: 0 2px 8px rgba(0,0,0,0.5); overflow-wrap: anywhere; }
+.figurina-sotto { font-size: 11px; color: var(--accent); letter-spacing: 2px; margin-top: 2px; text-transform: uppercase; }
+.figurina-stats { padding: 12px 14px 16px; }
+.figurina-pills { display: flex; gap: 6px; }
+.figurina-pill { flex: 1; min-width: 0; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 8px 4px; text-align: center; }
+.figurina-val { font-size: 20px; font-weight: 800; color: #fff; line-height: 1; }
+.figurina-val.accento { color: var(--accent); }
+.figurina-lbl { font-size: 9px; color: rgba(255,255,255,0.55); letter-spacing: 1px; margin-top: 3px; text-transform: uppercase; }
+.figurina-wr { margin-top: 10px; }
+.figurina-wr-label { display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 10px; color: rgba(255,255,255,0.55); letter-spacing: 1px; text-transform: uppercase; }
+.figurina-wr-label strong { color: var(--accent); }
+.figurina-wr-bg { height: 6px; background: rgba(255,255,255,0.08); border-radius: 3px; overflow: hidden; }
+.figurina-wr-fill { height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, var(--accent-secondary), var(--accent)); transition: width 0.8s cubic-bezier(0.34,1.56,0.64,1); }
 .zoom-chiudi {
   position: fixed; top: max(16px, env(safe-area-inset-top)); right: 16px;
   width: 44px; height: 44px; border-radius: 50%; border: none;
   background: rgba(255,255,255,0.18); color: #fff; font-size: 22px; line-height: 1; cursor: pointer;
-}
-.zoom-nome {
-  position: fixed; left: 0; right: 0; bottom: max(24px, env(safe-area-inset-bottom));
-  text-align: center; color: #fff; font-weight: 700; letter-spacing: 1px; pointer-events: none;
 }
 @keyframes cardIn {
   from { transform: scale(0.5) rotate(-8deg); opacity:0 }
@@ -4114,7 +4138,7 @@ const FigurinaController = {
       this.timer = null;
       // Vibrazione haptic feedback
       if (navigator.vibrate) navigator.vibrate(40);
-      mostraAvatarGrande(nome);
+      mostraFigurina(nome);
     }, this.DELAY);
   },
 
@@ -4137,27 +4161,47 @@ const FigurinaController = {
 
 FigurinaController.init();
 
-// Avatar a tutto schermo: pizzica per ingrandire, trascina quando ingrandito,
-// doppio tocco per zoom 2.5x / ripristino, tocco singolo (non ingrandito), X o Esc per chiudere.
+// Figurina: foto grande in alto (pizzica per ingrandire, trascina quando ingrandita,
+// doppio tocco 2.5x / ripristino) e statistiche sotto. Tocco singolo (non ingrandita), X o Esc chiudono.
 // Zoom fatto a mano perché il viewport ha user-scalable=no.
-function mostraAvatarGrande(nome) {
+function mostraFigurina(nome) {
+  const g = state.giocatori.find(x => x.nome === nome) || state.statsSerata[nome] || {};
+  const partite = g.partiteGiocate || 0, vinte = g.vinte || 0;
+  const wr = partite ? Math.round(vinte / partite * 100) : 0;
+  const tema = temaAttivo();
+  const pill = (val, lbl, accento) =>
+    '<div class="figurina-pill"><div class="figurina-val' + (accento ? ' accento' : '') + '">' + val + '</div><div class="figurina-lbl">' + lbl + '</div></div>';
+
   const overlay = document.createElement('div');
   overlay.className = 'card-overlay';
   overlay.setAttribute('role', 'dialog');
-  overlay.setAttribute('aria-label', 'Avatar di ' + nome);
+  overlay.setAttribute('aria-label', 'Figurina di ' + nome);
+  overlay.innerHTML =
+    '<div class="figurina">' +
+      '<div class="figurina-foto"><img alt=""></div>' +
+      '<div class="figurina-banner"><div class="figurina-nome"></div><div class="figurina-sotto"></div></div>' +
+      '<div class="figurina-stats">' +
+        '<div class="figurina-pills">' +
+          pill(partite, 'Partite') + pill(vinte, 'Vittorie', true) + pill(g.perse || 0, 'Sconfitte') + pill((g.biancheInBuca || 0) + '⚪', 'Bianche') +
+        '</div>' +
+        '<div class="figurina-wr"><div class="figurina-wr-label"><span>Win rate</span><strong>' + wr + '%</strong></div>' +
+        '<div class="figurina-wr-bg"><div class="figurina-wr-fill"></div></div></div>' +
+      '</div>' +
+    '</div>' +
+    '<button class="zoom-chiudi" aria-label="Chiudi">✕</button>';
 
-  const img = document.createElement('img');
-  img.className = 'zoom-img';
+  const foto = overlay.querySelector('.figurina-foto');
+  const img = foto.querySelector('img');
+  const btn = overlay.querySelector('.zoom-chiudi');
+  overlay.querySelector('.figurina-nome').textContent = nomeBreveDisplay(nome);
+  overlay.querySelector('.figurina-sotto').textContent =
+    isOspite(nome) ? 'Ospite' : tema === TEMA_DEFAULT ? 'Sabongia Boys' : tema.replace(/^\d+\.\s*/, '');
   img.alt = nome;
-  img.src = avatarUrl(nome);
-  const btn = document.createElement('button');
-  btn.className = 'zoom-chiudi';
-  btn.setAttribute('aria-label', 'Chiudi');
-  btn.textContent = '✕';
-  const etichetta = document.createElement('div');
-  etichetta.className = 'zoom-nome';
-  etichetta.textContent = nomeBreveDisplay(nome);
-  overlay.append(img, btn, etichetta);
+  img.onerror = () => {
+    foto.innerHTML = '<div class="figurina-placeholder"></div>';
+    foto.firstChild.textContent = nome.charAt(0).toUpperCase();
+  };
+  img.src = isOspite(nome) ? unknowUrl() : avatarUrl(nome);
 
   let scala = 1, x = 0, y = 0, inizio = null, mosso = false, ultimoTocco = 0;
   const aperto = Date.now();
@@ -4173,7 +4217,6 @@ function mostraAvatarGrande(nome) {
     ? { d: distanza(t), s: scala }
     : { px: t[0].clientX, py: t[0].clientY, x: x, y: y };
 
-  img.onerror = chiudi;
   btn.addEventListener('click', chiudi);
   overlay.addEventListener('click', e => {
     // il dito che ha fatto la pressione lunga può generare un click appena si apre
@@ -4218,7 +4261,11 @@ function mostraAvatarGrande(nome) {
     }
   });
 
+  if (window.getSelection) window.getSelection().removeAllRanges();
   document.body.appendChild(overlay);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    overlay.querySelector('.figurina-wr-fill').style.width = wr + '%';
+  }));
 }
 
   </script>
